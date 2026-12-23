@@ -979,7 +979,7 @@ with col2:
             showlegend=False,
             height=300
         )
-        st.plotly_chart(price_fig, use_container_width=True)
+        st.plotly_chart(price_fig, width="stretch")
         
         # Brand distribution
         brands = pd.Series(diversity_metrics['brand_distribution'])
@@ -989,7 +989,7 @@ with col2:
             title="Brand Distribution"
         )
         brand_fig.update_layout(height=300)
-        st.plotly_chart(brand_fig, use_container_width=True)
+        st.plotly_chart(brand_fig, width="stretch")
 
 # User's previous purchases
 st.markdown("---")
@@ -1007,7 +1007,7 @@ if not user_purchases.empty:
     with tab1:
         st.dataframe(
             user_purchases,
-            use_container_width=True
+            width="stretch"
         )
     
     with tab2:
@@ -1019,7 +1019,7 @@ if not user_purchases.empty:
             hover_data=['Brand', 'Category'],
             title="Previous Purchases - Price vs Rating"
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
     
     with tab3:
         # Create user similarity network
@@ -1099,7 +1099,7 @@ if not user_purchases.empty:
             height=400
         )
         
-        st.plotly_chart(network_fig, use_container_width=True)
+        st.plotly_chart(network_fig, width="stretch")
 
 # Advanced user analysis
 if not user_purchases.empty:
@@ -1142,7 +1142,7 @@ if not user_purchases.empty:
     tab_prefs1, tab_prefs2 = st.tabs(["Brand Analysis", "Category Analysis"])
     
     with tab_prefs1:
-        st.plotly_chart(brand_fig, use_container_width=True)
+        st.plotly_chart(brand_fig, width="stretch")
         
         # Add brand preference table
         st.markdown("### Detailed Brand Analysis")
@@ -1151,11 +1151,11 @@ if not user_purchases.empty:
         brand_analysis['count'] = brand_analysis['count'].round(0)
         st.dataframe(
             brand_analysis,
-            use_container_width=True
+            width="stretch"
         )
     
     with tab_prefs2:
-        st.plotly_chart(category_fig, use_container_width=True)
+        st.plotly_chart(category_fig, width="stretch")
         
         # Add category preference table
         st.markdown("### Detailed Category Analysis")
@@ -1164,7 +1164,7 @@ if not user_purchases.empty:
         category_analysis['count'] = category_analysis['count'].round(0)
         st.dataframe(
             category_analysis,
-            use_container_width=True
+            width="stretch"
         )
     
     # Add recommendation explanation
@@ -1227,10 +1227,10 @@ if not user_purchases.empty:
     col1, col2 = st.columns(2)
     
     with col1:
-        st.plotly_chart(color_fig, use_container_width=True)
+        st.plotly_chart(color_fig, width="stretch")
     
     with col2:
-        st.plotly_chart(price_tier_fig, use_container_width=True)
+        st.plotly_chart(price_tier_fig, width="stretch")
     
     # Show style combinations
     if style_profile['style_combinations']:
@@ -1300,7 +1300,7 @@ if not user_purchases.empty:
         col1, col2 = st.columns([2, 1])
         
         with col1:
-            st.plotly_chart(seasonal_fig, use_container_width=True)
+            st.plotly_chart(seasonal_fig, width="stretch")
         
         with col2:
             st.markdown("### Seasonal Style Insights")
@@ -1502,7 +1502,7 @@ if not user_purchases.empty:
             # Create radar chart
             movement_scores = {name: details['score'] for name, details in movement_analysis.items()}
             radar_fig = create_style_movement_radar(movement_scores)
-            st.plotly_chart(radar_fig, use_container_width=True)
+            st.plotly_chart(radar_fig, width="stretch")
         
         with col2:
             # Show top style movements with expanded details

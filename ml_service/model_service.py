@@ -1,4 +1,3 @@
-import joblib
 import numpy as np
 from typing import Dict, List, Any
 import logging
@@ -8,22 +7,12 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 class ModelService:
-    def __init__(self, model_path: str):
-        self.model_path = model_path
-        self.models = {}
-        self.load_models()
-        
-    def load_models(self):
-        """Load all trained models"""
-        try:
-            self.models['cf'] = joblib.load(f"{self.model_path}/cf_model.joblib")
-            self.models['cb'] = joblib.load(f"{self.model_path}/cb_model.joblib")
-            self.models['hybrid'] = joblib.load(f"{self.model_path}/hybrid_model.joblib")
-            logger.info("Models loaded successfully")
-        except Exception as e:
-            logger.error(f"Error loading models: {str(e)}")
-            raise
-    
+    def __init__(self, model_path=None, *, models=None):
+        """Accept only preconstructed predictors from trusted application code."""
+        if model_path is not None or not models:
+            raise ValueError("Disk loading disabled. Supply trusted predictors via models=")
+        self.models = dict(models)
+
     def preprocess_features(self, features: Dict[str, Any]) -> np.ndarray:
         """Preprocess input features"""
         try:

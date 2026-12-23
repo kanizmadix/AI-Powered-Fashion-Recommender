@@ -20,9 +20,12 @@ class TestModelVersioning(unittest.TestCase):
     def test_save_version(self):
         # Test saving a model version
         metrics = {'mse': 0.5, 'mae': 0.3}
+        sample = os.path.join(self.test_dir, "dummy.json")
+        with open(sample, "w") as output:
+            output.write("{}")
         version_id = self.model_version.save_version(
             'test_model',
-            'dummy_path.joblib',
+            sample,
             metrics,
             metadata={'test': True}
         )

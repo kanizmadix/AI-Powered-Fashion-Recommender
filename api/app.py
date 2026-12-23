@@ -1,117 +1,93 @@
+"""Offline recommendation baseline using the bundled synthetic shopping data."""
+import csv
+from collections import defaultdict
+from pathlib import Path
+from statistics import mean
+
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-import joblib
-import numpy as np
-import torch
-from typing import List, Optional
-import uvicorn
+from pydantic import BaseModel, Field
 
-app = FastAPI(
-    title="Fashion Recommendation API",
-    description="ML-powered Fashion Recommendation System API",
-    version="1.0.0"
-)
+app = FastAPI(title="Fashion Recommendation API", version="2.0")
+DATA = Path(__file__).resolve().parents[1] / "data"
 
-# Load models
-try:
-    cf_model = joblib.load('../models/cf_model.joblib')
-    cb_model = joblib.load('../models/cb_model.joblib')
-    hybrid_model = joblib.load('../models/hybrid_model.joblib')
-except:
-    print("Models not found. Please train models first.")
 
 class RecommendationRequest(BaseModel):
-    user_id: int
-    n_recommendations: Optional[int] = 5
-    filters: Optional[dict] = None
+    user_id: int = Field(ge=0)
+    n_recommendations: int = Field(default=5, ge=1, le=50)
+    filters: dict[str, str] | None = None
 
-class ProductFeatures(BaseModel):
-    category: str
-    brand: str
-    price: float
-    color: str
-    description: str
 
-class RecommendationResponse(BaseModel):
-    recommendations: List[dict]
-    scores: List[float]
-    model_version: str
+def catalogue():
+    with (DATA / "items.csv").open(newline="") as f:
+        items = {int(r["item_id"]): dict(r, item_id=int(r["item_id"]), price=float(r["price"]))
+                 for r in csv.DictReader(f)}
+    ratings = defaultdict(list)
+    preferences = defaultdict(lambda: defaultdict(list))
+    seen = defaultdict(set)
+    with (DATA / "ratings.csv").open(newline="") as f:
+        for r in csv.DictReader(f):
+            item, user, rating = int(r["item_id"]), int(r["user_id"]), float(r["rating"])
+            ratings[item].append(rating)
+            preferences[user][items[item]["category"]].append(rating)
+            seen[user].add(item)
+    if not ratings:
+        raise ValueError("No ratings in catalogue")
+    average = mean(x for values in ratings.values() for x in values)
+    scores = {i: (sum(ratings[i]) + 5 * average) / (len(ratings[i]) + 5) for i in items}
+    return items, scores, seen, preferences
+
+
+ITEMS, SCORES, SEEN, PREFERENCES = catalogue()
+
 
 @app.get("/")
-def read_root():
-    return {
-        "message": "Fashion Recommendation API",
-        "version": "1.0.0",
-        "status": "active"
-    }
+@app.get("/health")
+def health():
+    return {"status": "healthy"}
 
-@app.post("/recommend", response_model=RecommendationResponse)
-async def get_recommendations(request: RecommendationRequest):
-    try:
-        # Get recommendations from hybrid model
-        recommendations = hybrid_model.recommend(
-            user_id=request.user_id,
-            n_recommendations=request.n_recommendations
-        )
-        
-        # Apply filters if provided
-        if request.filters:
-            recommendations = apply_filters(recommendations, request.filters)
-        
-        return RecommendationResponse(
-            recommendations=recommendations,
-            scores=[float(score) for score in recommendations['scores']],
-            model_version="1.0.0"
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/train")
-async def train_model(data: List[ProductFeatures]):
-    try:
-        # Convert data to appropriate format
-        features = prepare_features(data)
-        
-        # Train models
-        cf_model.fit(features)
-        cb_model.fit(features)
-        hybrid_model.update_models(cf_model, cb_model)
-        
-        return {"message": "Models trained successfully"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/model/health")
-async def model_health():
-    return {
-        "status": "healthy",
-        "models": {
-            "collaborative_filtering": "loaded",
-            "content_based": "loaded",
-            "hybrid": "loaded"
-        },
-        "last_trained": "2024-02-06",
-        "version": "1.0.0"
-    }
+def model_health():
+    return {"status": "baseline", "loaded": "csv-ratings-v1", "neural_model_loaded": False}
 
-def apply_filters(recommendations, filters):
-    filtered_recs = recommendations.copy()
-    for key, value in filters.items():
-        filtered_recs = [rec for rec in filtered_recs if rec[key] == value]
-    return filtered_recs
 
-def prepare_features(data):
-    # Convert ProductFeatures to model features
-    features = []
-    for item in data:
-        features.append({
-            'category': item.category,
-            'brand': item.brand,
-            'price': item.price,
-            'color': item.color,
-            'description': item.description
-        })
-    return features
+@app.get("/metrics")
+def metrics():
+    return {"metrics": {"items": len(ITEMS), "users": len(SEEN)}}
 
-if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+@app.post("/recommend")
+def recommend(request: RecommendationRequest):
+    filters = request.filters or {}
+    if filters.keys() - {"color", "brand", "category"}:
+        raise HTTPException(422, "Filter by color, brand or category")
+    prefs = {k: mean(v) for k, v in PREFERENCES.get(request.user_id, {}).items()}
+    ranked = []
+    for i, item in ITEMS.items():
+        if i in SEEN.get(request.user_id, ()) or any(item[k] != v for k, v in filters.items()):
+            continue
+        score = (SCORES[i] + prefs.get(item["category"], SCORES[i])) / 2
+        ranked.append((score, i))
+    top = sorted(ranked, reverse=True)[:request.n_recommendations]
+    return {"recommendations": [ITEMS[i] for _, i in top],
+            "scores": [s for s, _ in top], "model_version": "csv-ratings-v1"}
+
+
+@app.get("/recommendations/{user_id}")
+def recommendations(user_id: int):
+    if user_id < 0:
+        raise HTTPException(400, "Negative user ID")
+    return recommend(RecommendationRequest(user_id=user_id))
+
+
+@app.post("/train", status_code=501)
+def train():
+    return {"detail": "This read-only baseline does not run training jobs."}
+
+
+@app.get("/experiment/assign/{user_id}")
+def assign_variant(user_id: int):
+    """Return a repeatable demo cohort without claiming an active experiment."""
+    if user_id < 0:
+        raise HTTPException(400, "Negative user ID")
+    return {"variant": "A" if user_id % 2 == 0 else "B", "active": False}
